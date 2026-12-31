@@ -51,14 +51,16 @@ static int RecordCallback(const void* input, void* output,
 }
 
 int main(int argc, char* argv[]) {
-  if (argc != 4) {
-    LOG(FATAL) << "Usage: kws_main fbank_dim batch_size kws_model_path";
+  if (argc != 4 && argc != 5) {
+    LOG(FATAL) << "Usage: stream_kws_main fbank_dim batch_size kws_model_path "
+               << "[hamming|povey]";
   }
   const int num_bins = std::stoi(argv[1]);  // Fbank feature dim
   const int batch_size = std::stoi(argv[2]);
   const std::string model_path = argv[3];
 
   wenet::FeaturePipelineConfig feature_config(num_bins, 16000);
+  if (argc == 5) feature_config.window_type = argv[4];
   g_feature_pipeline = std::make_shared<wenet::FeaturePipeline>(feature_config);
   wekws::KeywordSpotting spotter(model_path);
 

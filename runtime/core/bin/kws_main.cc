@@ -21,9 +21,9 @@
 #include "utils/log.h"
 
 int main(int argc, char* argv[]) {
-  if (argc != 5) {
+  if (argc != 5 && argc != 6) {
     LOG(FATAL) << "Usage: kws_main fbank_dim(int) batch_size(int) "
-               << "kws_model_path test_wav_path";
+               << "kws_model_path test_wav_path [hamming|povey]";
   }
 
   const int num_bins = std::stoi(argv[1]);  // Fbank feature dim
@@ -34,6 +34,7 @@ int main(int argc, char* argv[]) {
   wenet::WavReader wav_reader(wav_path);
   int num_samples = wav_reader.num_samples();
   wenet::FeaturePipelineConfig feature_config(num_bins, 16000);
+  if (argc == 6) feature_config.window_type = argv[5];
   wenet::FeaturePipeline feature_pipeline(feature_config);
   std::vector<float> wav(wav_reader.data(), wav_reader.data() + num_samples);
   feature_pipeline.AcceptWaveform(wav);
