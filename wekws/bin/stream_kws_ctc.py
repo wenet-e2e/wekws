@@ -30,6 +30,7 @@ import yaml
 from collections import defaultdict
 from wekws.model.kws_model import init_model
 from wekws.utils.checkpoint import load_checkpoint
+from wekws.utils.ctc import is_sublist, prune_streaming_beam
 from wenet.text.char_tokenizer import CharTokenizer
 
 
@@ -97,24 +98,6 @@ def get_args():
 
     args = parser.parse_args()
     return args
-
-
-def is_sublist(main_list, check_list):
-    if len(main_list) < len(check_list):
-        return -1
-
-    if len(main_list) == len(check_list):
-        return 0 if main_list == check_list else -1
-
-    for i in range(len(main_list) - len(check_list)):
-        if main_list[i] == check_list[0]:
-            for j in range(len(check_list)):
-                if main_list[i + j] != check_list[j]:
-                    break
-            else:
-                return i
-    else:
-        return -1
 
 
 def ctc_prefix_beam_search(t, probs, cur_hyps, keywords_idxset,
@@ -398,10 +381,7 @@ class KeyWordSpotter(torch.nn.Module):
         next_hyps = ctc_prefix_beam_search(absolute_time, probs, self.cur_hyps,
                                            self.keywords_idxset,
                                            self.score_beam)
-        # update cur_hyps. note: the hyps is sort by path score(pnb+pb),
-        # not the keywords' probabilities.
-        cur_hyps = next_hyps[:self.path_beam]
-        self.cur_hyps = cur_hyps
+        self.cur_hyps = prune_streaming_beam(next_hyps, self.path_beam)
 
     def execute_detection(self, t):
         absolute_time = t + self.total_frames

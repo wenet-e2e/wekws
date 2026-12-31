@@ -31,6 +31,7 @@ from torch.utils.data import DataLoader
 from wekws.dataset.init_dataset import init_dataset
 from wekws.model.kws_model import init_model
 from wekws.utils.checkpoint import load_checkpoint
+from wekws.utils.ctc import is_sublist, prune_streaming_beam
 from wenet.text.char_tokenizer import CharTokenizer
 
 
@@ -98,24 +99,6 @@ def get_args():
 
     args = parser.parse_args()
     return args
-
-
-def is_sublist(main_list, check_list):
-    if len(main_list) < len(check_list):
-        return -1
-
-    if len(main_list) == len(check_list):
-        return 0 if main_list == check_list else -1
-
-    for i in range(len(main_list) - len(check_list)):
-        if main_list[i] == check_list[0]:
-            for j in range(len(check_list)):
-                if main_list[i + j] != check_list[j]:
-                    break
-            else:
-                return i
-    else:
-        return -1
 
 
 def main():
@@ -308,7 +291,8 @@ def main():
                                        key=lambda x: (x[1][0] + x[1][1]),
                                        reverse=True)
 
-                    cur_hyps = next_hyps[:args.path_beam_size]
+                    cur_hyps = prune_streaming_beam(
+                        next_hyps, args.path_beam_size)
 
                     hyps = [(y[0], y[1][0] + y[1][1], y[1][2])
                             for y in cur_hyps]
