@@ -15,6 +15,16 @@
 
 import argparse
 import json
+from fractions import Fraction
+
+
+def det_thresholds(step):
+    """Yield decimal step multiples through 1, without accumulating drift."""
+    step = Fraction(str(step))
+    if step <= 0:
+        raise ValueError('threshold step must be positive')
+    for i in range(1 // step + 1):
+        yield float(i * step)
 
 
 def load_label_and_score(keyword, label_file, score_file):
@@ -75,8 +85,7 @@ if __name__ == '__main__':
     print('Filler total duration Hours: {}'.format(filler_duration / 3600.0))
     with open(args.stats_file, 'w', encoding='utf8') as fout:
         keyword = args.keyword
-        threshold = 0.0
-        while threshold <= 1.0:
+        for threshold in det_thresholds(args.step):
             num_false_reject = 0
             # transverse the all keyword_table
             for key, score_list in keyword_table.items():
@@ -103,4 +112,3 @@ if __name__ == '__main__':
             fout.write('{:.6f} {:.6f} {:.6f}\n'.format(threshold,
                                                        false_alarm_per_hour,
                                                        false_reject_rate))
-            threshold += args.step

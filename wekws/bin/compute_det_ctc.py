@@ -25,6 +25,10 @@ import matplotlib.pyplot as plt
 import pypinyin  # for Chinese Character
 from wenet.text.char_tokenizer import CharTokenizer
 
+if __package__:
+    from .compute_det import det_thresholds
+else:
+    from compute_det import det_thresholds
 
 
 def split_mixed_label(input_str):
@@ -241,8 +245,7 @@ if __name__ == '__main__':
         stats_file = os.path.join(
             stats_dir, 'stats.' + keyword.replace(' ', '_') + '.txt')
         with open(stats_file, 'w', encoding='utf8') as fout:
-            threshold = 0.0
-            while threshold <= 1.0:
+            for threshold in det_thresholds(args.step):
                 num_false_reject = 0
                 num_true_detect = 0
                 # transverse the all keyword_table
@@ -270,7 +273,6 @@ if __name__ == '__main__':
 
                 fout.write('{:.3f} {:.6f} {:.6f}\n'.format(
                     threshold, false_alarm_per_hour, false_reject_rate))
-                threshold += args.step
     if args.det_curve_path:
         det_curve_path = args.det_curve_path
     else:
