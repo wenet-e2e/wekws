@@ -43,49 +43,28 @@ def max_pooling_loss(logits: torch.Tensor,
         (float): loss of current batch
         (float): accuracy of current batch
     '''
-    mask = padding_mask(lengths)
-    num_utts = logits.size(0)
-    num_keywords = logits.size(2)
+    mask = padding_mask(lengths).unsqueeze(-1)
+    target = target.to(logits.device).reshape(-1)
+    keywords = torch.arange(logits.size(2), device=logits.device)
+    positive = target.unsqueeze(1) == keywords
 
-    target = target.cpu()
-    loss = 0.0
-    for i in range(num_utts):
-        for j in range(num_keywords):
-            # Add entropy loss CE = -(t * log(p) + (1 - t) * log(1 - p))
-            if target[i] == j:
-                # For the keyword, do max-polling
-                prob = logits[i, :, j]
-                m = mask[i].clone().detach()
-                m[:min_duration] = True
-                prob = prob.masked_fill(m, 0.0)
-                prob = torch.clamp(prob, 1e-8, 1.0)
-                max_prob = prob.max()
-                loss += -torch.log(max_prob)
-            else:
-                # For other keywords or filler, do min-polling
-                prob = 1 - logits[i, :, j]
-                prob = prob.masked_fill(mask[i], 1.0)
-                prob = torch.clamp(prob, 1e-8, 1.0)
-                min_prob = prob.min()
-                loss += -torch.log(min_prob)
-    loss = loss / num_utts
+    # Only the target keyword must wait for min_duration. Other keywords
+    # can trigger a false alarm at any non-padded frame.
+    positive_mask = mask.clone()
+    positive_mask[:, :min_duration] = True
+    hits = logits.masked_fill(positive_mask, 0.0).clamp(1e-8, 1.0)
+    misses = (1 - logits).masked_fill(mask, 1.0).clamp(1e-8, 1.0)
+    # amax/amin share gradients across tied frames like scalar max/min.
+    probs = torch.where(positive, hits.amax(dim=1), misses.amin(dim=1))
+    loss = -probs.log().sum() / logits.size(0)
 
-    # Compute accuracy of current batch
-    mask = mask.unsqueeze(-1)
-    logits = logits.masked_fill(mask, 0.0)
-    max_logits, index = logits.max(1)
-    num_correct = 0
-    for i in range(num_utts):
-        max_p, idx = max_logits[i].max(0)
-        # Predict correct as the i'th keyword
-        if max_p > 0.5 and idx == target[i]:
-            num_correct += 1
-        # Predict correct as the filler, filler id < 0
-        if max_p < 0.5 and target[i] < 0:
-            num_correct += 1
-    acc = num_correct / num_utts
-    # acc = 0.0
-    return loss, acc
+    # Accuracy uses the highest posterior over all valid frames.
+    scores = logits.masked_fill(mask, 0.0).amax(dim=1)
+    max_p, idx = scores.max(dim=1)
+    correct_keyword = (max_p > 0.5) & (idx == target)
+    correct_filler = (max_p < 0.5) & (target < 0)
+    num_correct = (correct_keyword | correct_filler).sum().item()
+    return loss, num_correct / logits.size(0)
 
 
 def acc_frame(
