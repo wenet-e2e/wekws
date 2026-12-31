@@ -31,6 +31,8 @@ struct FeaturePipelineConfig {
   int sample_rate;
   int frame_length;
   int frame_shift;
+  // Preserve the original runtime default. torchaudio Kaldi uses "povey".
+  std::string window_type = "hamming";
   FeaturePipelineConfig(int num_bins, int sample_rate)
       : num_bins(num_bins),                  // 80 dim fbank
         sample_rate(sample_rate) {           // 16k sample rate
@@ -41,7 +43,8 @@ struct FeaturePipelineConfig {
   void Info() const {
     LOG(INFO) << "feature pipeline config"
               << " num_bins " << num_bins << " frame_length " << frame_length
-              << " frame_shift " << frame_shift;
+              << " frame_shift " << frame_shift << " window_type "
+              << window_type;
   }
 };
 

@@ -23,7 +23,7 @@ FeaturePipeline::FeaturePipeline(const FeaturePipelineConfig& config)
     : config_(config),
       feature_dim_(config.num_bins),
       fbank_(config.num_bins, config.sample_rate, config.frame_length,
-             config.frame_shift),
+             config.frame_shift, config.window_type),
       num_frames_(0),
       input_finished_(false) {}
 

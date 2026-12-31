@@ -15,9 +15,11 @@
 #ifndef FRONTEND_FBANK_H_
 #define FRONTEND_FBANK_H_
 
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <random>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -30,7 +32,8 @@ namespace wenet {
 // https://github.com/kaldi-asr/kaldi/blob/master/src/feat/feature-fbank.cc
 class Fbank {
  public:
-  Fbank(int num_bins, int sample_rate, int frame_length, int frame_shift)
+  Fbank(int num_bins, int sample_rate, int frame_length, int frame_shift,
+        const std::string& window_type = "hamming")
       : num_bins_(num_bins),
         sample_rate_(sample_rate),
         frame_length_(frame_length),
@@ -87,12 +90,17 @@ class Fbank {
       }
     }
 
-    // NOTE(cdliang): add hamming window
+    CHECK(window_type == "hamming" || window_type == "povey");
     hamming_window_.resize(frame_length_);
+    if (window_type == "povey") povey_window_.resize(frame_length_);
     double a = M_2PI / (frame_length - 1);
     for (int i = 0; i < frame_length; i++) {
-      double i_fl = static_cast<double>(i);
-      hamming_window_[i] = 0.54 - 0.46 * cos(a * i_fl);
+      const double cosine = std::cos(a * i);
+      hamming_window_[i] = 0.54 - 0.46 * cosine;
+      if (!povey_window_.empty()) {
+        // Kaldi's Povey window is a symmetric Hann window raised to 0.85.
+        povey_window_[i] = std::pow(0.5 - 0.5 * cosine, 0.85);
+      }
     }
   }
 
@@ -128,10 +136,7 @@ class Fbank {
 
   // add hamming window
   void Hamming(std::vector<float>* data) const {
-    CHECK(data->size() >= hamming_window_.size());
-    for (size_t i = 0; i < hamming_window_.size(); ++i) {
-      (*data)[i] *= hamming_window_[i];
-    }
+    ApplyWindow(hamming_window_, data);
   }
 
   // Compute fbank feat, return num frames
@@ -160,8 +165,8 @@ class Fbank {
       }
 
       PreEmphasis(0.97, &data);
-      // Povey(&data);
-      Hamming(&data);
+      ApplyWindow(povey_window_.empty() ? hamming_window_ : povey_window_,
+                  &data);
       // copy data to fft_real
       memset(fft_img.data(), 0, sizeof(float) * fft_points_);
       memset(fft_real.data() + frame_length_, 0,
@@ -198,6 +203,14 @@ class Fbank {
   }
 
  private:
+  static void ApplyWindow(const std::vector<float>& window,
+                          std::vector<float>* data) {
+    CHECK(data->size() >= window.size());
+    for (size_t i = 0; i < window.size(); ++i) {
+      (*data)[i] *= window[i];
+    }
+  }
+
   int num_bins_;
   int sample_rate_;
   int frame_length_, frame_shift_;
@@ -207,6 +220,7 @@ class Fbank {
   std::vector<float> center_freqs_;
   std::vector<std::pair<int, std::vector<float>>> bins_;
   std::vector<float> hamming_window_;
+  std::vector<float> povey_window_;
   std::default_random_engine generator_;
   std::normal_distribution<float> distribution_;
   float dither_;
